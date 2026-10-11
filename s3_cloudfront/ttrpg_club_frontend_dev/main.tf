@@ -26,6 +26,41 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
   signing_protocol                  = "sigv4"
 }
 
+# Viewer-request routing, shared with prod (../frontend_router.js): trailing-slash 301s,
+# 410 for old .php pages, and each page URL served from its prerendered copy under _pre/
+# — so dev shows exactly what prod will before a release.
+resource "aws_cloudfront_function" "router" {
+  name    = "ttrpg-club-frontend-router-dev"
+  runtime = "cloudfront-js-1.0"
+  comment = "Canonical redirects, 410 for old .php, prerendered pages (dev)"
+  publish = true
+  code    = file("${path.module}/../frontend_router.js")
+}
+
+# HSTS: browsers that have visited once go straight to https for a year, skipping the
+# http -> https redirect (subdomains too — www and dev are HTTPS-only already). Plus
+# nosniff and a referrer policy that doesn't leak full URLs to other sites.
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "ttrpg-club-frontend-security-dev"
+  comment = "HSTS and basic security headers for the club site (dev)"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "frontend" {
   enabled             = true
   default_root_object = "index.html"
@@ -40,11 +75,17 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
 
   default_cache_behavior {
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    target_origin_id       = "s3-frontend"
-    viewer_protocol_policy = "redirect-to-https"
-    compress               = true
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    target_origin_id           = "s3-frontend"
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.router.arn
+    }
 
     forwarded_values {
       query_string = false

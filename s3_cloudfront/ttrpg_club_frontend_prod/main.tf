@@ -26,31 +26,47 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
   signing_protocol                  = "sigv4"
 }
 
-# 301-redirects www.dnaclub.com.ua to the apex domain — Route 53 points both hostnames
-# at this same distribution (see aws_infra/dns/dnaclub_com_ua), so the split happens
-# here rather than via a second distribution. Drops the query string for simplicity;
-# acceptable for a plain www -> apex redirect on a club site.
-resource "aws_cloudfront_function" "www_redirect" {
+# Viewer-request routing, shared with dev (../frontend_router.js): www -> apex and
+# trailing-slash 301s in one hop (Route 53 points both hostnames at this distribution,
+# see aws_infra/dns/dnaclub_com_ua), 410 for the previous owner's old .php pages, and
+# each page URL served from its prerendered copy under _pre/.
+# This began as the www-only redirect; the AWS-side name stays, since renaming a
+# CloudFront function forces Terraform to replace it.
+moved {
+  from = aws_cloudfront_function.www_redirect
+  to   = aws_cloudfront_function.router
+}
+
+resource "aws_cloudfront_function" "router" {
   name    = "ttrpg-club-www-redirect-prod"
   runtime = "cloudfront-js-1.0"
-  comment = "Redirects www.dnaclub.com.ua to https://dnaclub.com.ua"
+  comment = "Canonical redirects, 410 for old .php, prerendered pages (prod)"
   publish = true
-  code    = <<-EOT
-    function handler(event) {
-      var request = event.request;
-      var host = request.headers.host && request.headers.host.value;
-      if (host === "www.dnaclub.com.ua") {
-        return {
-          statusCode: 301,
-          statusDescription: "Moved Permanently",
-          headers: {
-            location: { value: "https://dnaclub.com.ua" + request.uri }
-          }
-        };
-      }
-      return request;
+  code    = file("${path.module}/../frontend_router.js")
+}
+
+# HSTS: browsers that have visited once go straight to https for a year, skipping the
+# http -> https redirect (subdomains too — www and dev are HTTPS-only already). Plus
+# nosniff and a referrer policy that doesn't leak full URLs to other sites.
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "ttrpg-club-frontend-security-prod"
+  comment = "HSTS and basic security headers for the club site (prod)"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
     }
-  EOT
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "frontend" {
@@ -67,15 +83,16 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
 
   default_cache_behavior {
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    target_origin_id       = "s3-frontend"
-    viewer_protocol_policy = "redirect-to-https"
-    compress               = true
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    target_origin_id           = "s3-frontend"
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.www_redirect.arn
+      function_arn = aws_cloudfront_function.router.arn
     }
 
     forwarded_values {

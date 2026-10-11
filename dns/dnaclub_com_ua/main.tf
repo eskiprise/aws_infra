@@ -178,3 +178,24 @@ resource "aws_route53_record" "dev_aaaa" {
     evaluate_target_health = false
   }
 }
+
+# The domain sends and receives no email (no MX). These two records say so outright, so
+# nobody can send convincing mail as @dnaclub.com.ua: SPF lists no allowed senders and
+# DMARC tells receivers to reject whatever claims the domain anyway. If email is ever set
+# up here, both must change first. A TXT record at the apex is one record set — any other
+# apex TXT value (e.g. a site-verification token) goes into `records` alongside SPF.
+resource "aws_route53_record" "spf" {
+  zone_id = aws_route53_zone.dnaclub.zone_id
+  name    = "dnaclub.com.ua"
+  type    = "TXT"
+  ttl     = 3600
+  records = ["v=spf1 -all"]
+}
+
+resource "aws_route53_record" "dmarc" {
+  zone_id = aws_route53_zone.dnaclub.zone_id
+  name    = "_dmarc.dnaclub.com.ua"
+  type    = "TXT"
+  ttl     = 3600
+  records = ["v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"]
+}

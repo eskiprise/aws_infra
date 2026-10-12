@@ -92,6 +92,34 @@ resource "aws_iam_role_policy" "deploy_permissions" {
           local.frontend_distribution_arn,
           local.frontend_distribution_arn_prod,
         ]
+      },
+      # The "Copy polls prod → dev" workflow (ttrpg_website's
+      # scripts/copy-polls-prod-to-dev.mjs): read-only on prod's polls and votes,
+      # write on dev's. Nothing here can change prod data.
+      {
+        Sid    = "ReadProdPollsForDevCopy"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DescribeTable",
+          "dynamodb:Scan",
+        ]
+        Resource = [
+          data.terraform_remote_state.dynamodb_prod.outputs.telegram_rating_polls_table_arn,
+          data.terraform_remote_state.dynamodb_prod.outputs.telegram_rating_votes_table_arn,
+        ]
+      },
+      {
+        Sid    = "WriteDevPollsFromProdCopy"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DescribeTable",
+          "dynamodb:Scan",
+          "dynamodb:BatchWriteItem",
+        ]
+        Resource = [
+          data.terraform_remote_state.dynamodb_dev.outputs.telegram_rating_polls_table_arn,
+          data.terraform_remote_state.dynamodb_dev.outputs.telegram_rating_votes_table_arn,
+        ]
       }
     ]
   })

@@ -27,6 +27,24 @@ data "terraform_remote_state" "lambda_api_prod" {
   }
 }
 
+data "terraform_remote_state" "dynamodb_dev" {
+  backend = "s3"
+  config = {
+    bucket = "compliment-bot-terraform-state"
+    key    = "dynamodb/ttrpg_club/dev/terraform.tfstate"
+    region = "eu-west-2"
+  }
+}
+
+data "terraform_remote_state" "dynamodb_prod" {
+  backend = "s3"
+  config = {
+    bucket = "compliment-bot-terraform-state"
+    key    = "dynamodb/ttrpg_club/prod/terraform.tfstate"
+    region = "eu-west-2"
+  }
+}
+
 data "terraform_remote_state" "frontend_prod" {
   backend = "s3"
   config = {

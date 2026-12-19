@@ -55,6 +55,8 @@ module "lambda_function" {
     # separate secret — see backend/src/lib/session.ts. No DEV_LOGIN_SECRET here
     # (dev-only): its absence is what keeps POST /auth/dev-login from existing in prod.
     ADMIN_TELEGRAM_IDS = join(",", var.admin_telegram_ids)
+
+    AVATAR_CDN_BASE_URL = "https://${data.terraform_remote_state.avatars_s3.outputs.distribution_domain_name}"
   }
 
 }

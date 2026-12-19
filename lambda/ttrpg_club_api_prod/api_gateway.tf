@@ -76,6 +76,7 @@ locals {
     "GET /admin/signup-requests",
     "POST /admin/signup-requests/{requestId}/acknowledge",
     "PATCH /admin/settings/anonymize-toggle",
+    "GET /treasurer/players",
     "GET /admin/users",
     "PATCH /admin/users/{userId}/roles",
   ])

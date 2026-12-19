@@ -13,6 +13,9 @@ resource "aws_apigatewayv2_api" "ttrpg_club" {
     allow_origins = var.cors_allowed_origins
     allow_methods = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
     allow_headers = ["Authorization", "Content-Type"]
+    # Without this the browser asks permission (an OPTIONS call) before every request
+    # that carries the Authorization header. 86400 s is API Gateway's ceiling.
+    max_age = 86400
   }
 }
 

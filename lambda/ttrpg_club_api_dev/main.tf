@@ -54,6 +54,8 @@ module "lambda_function" {
     # non-empty, and it's deliberately left unset in prod so the route doesn't exist
     # there at all. Set a real value below before relying on it for local dev.
     DEV_LOGIN_SECRET = var.dev_login_secret
+
+    AVATAR_CDN_BASE_URL = "https://${data.terraform_remote_state.avatars_s3.outputs.distribution_domain_name}"
   }
 
 }
